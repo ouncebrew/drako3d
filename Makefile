@@ -8,7 +8,7 @@ endif
 
 export DRAKO3D_MAJOR	:= 0
 export DRAKO3D_MINOR	:= 5
-export DRAKO3D_PATCH	:= 0
+export DRAKO3D_PATCH	:= 1
 
 
 VERSION	:=	$(DRAKO3D_MAJOR).$(DRAKO3D_MINOR).$(DRAKO3D_PATCH)
@@ -129,14 +129,10 @@ export INCLUDE	:=	$(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 			$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
 			-I.
 
-.PHONY: clean all shared
+.PHONY: clean all shared release-assets
 
 #---------------------------------------------------------------------------------
-# Static libraries build for both GPUs. Shared libraries build only for
-# Switch 2 (GPU_ARCH=ampere, libounce), following libounce's switch2_rules:
-# shared objects use SWITCH2_SHARED_ARCH (initial-exec TLS) and link with
-# SWITCH2_SHARED_SPECS. Switch 1 (maxwell, libnx) has no dynamic loader,
-# so it stays static-only.
+# Shared libraries are only built for Switch 2 at the moment
 #---------------------------------------------------------------------------------
 ifeq ($(GPU_ARCH),ampere)
 all: lib/libdrako3d.a lib/libdrako3dd.a lib/shared/libdrako3d.so.1 lib/shared/libdrako3dd.so.1 lib/shared/nro/libdrako3d.so.1 lib/shared/nro/libdrako3dd.so.1 lib/shared/libdrako3d.so lib/shared/libdrako3dd.so
@@ -145,6 +141,20 @@ else
 all: lib/libdrako3d.a lib/libdrako3dd.a
 shared:
 	@echo "error: shared libraries are only supported for GPU_ARCH=ampere (Switch 2)" >&2; exit 1
+endif
+
+#---------------------------------------------------------------------------------
+# hpak release files
+#---------------------------------------------------------------------------------
+ifeq ($(GPU_ARCH),ampere)
+release-assets: lib/shared/nro/libdrako3d.so.1 lib/shared/nro/libdrako3dd.so.1 package.json res/logo-300w.png
+	@rm -rf $@
+	@mkdir -p $@
+	@cp $(filter-out res/%,$^) $@/
+	@cp res/logo-300w.png $@/icon.png
+else
+release-assets:
+	@echo "error: release assets are only built for GPU_ARCH=ampere" >&2; exit 1
 endif
 
 dist-bin: all
@@ -225,7 +235,7 @@ endif
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr release debug release-shared debug-shared lib
+	@rm -fr release debug release-shared debug-shared lib release-assets
 
 #---------------------------------------------------------------------------------
 else
@@ -235,10 +245,8 @@ DEPENDS	:=	$(OFILES:.o=.d)
 #---------------------------------------------------------------------------------
 # main targets
 #---------------------------------------------------------------------------------
-# Dynamic linking (Switch 2 only): when OUTPUT is a shared library, link it
-# with the shared specs. ARCH is SWITCH2_SHARED_ARCH from the top-level
-# shared rules (initial-exec TLS, like libounce's libounce.so). Static
-# archives use base_rules' %.a recipe.
+# Dynamic linking (Switch 2 only currently).
+# When OUTPUT is a shared library, link it with the shared specs.
 ifneq (,$(findstring .so,$(OUTPUT)))
 $(OUTPUT)	:	$(OFILES)
 	@echo linking $(notdir $@)

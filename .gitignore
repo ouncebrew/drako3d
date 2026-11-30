@@ -7,3 +7,4 @@ release-shared/
 *~
 *.bz2
 /debug-shared
+/release-assets
